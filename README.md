@@ -1,7 +1,7 @@
 # OpenClaw WSL2 一键部署脚本
 
 [![Shell](https://img.shields.io/badge/Shell-Bash-green)](https://www.gnu.org/software/bash/)
-[![OpenClaw](https://img.shields.io/badge/OpenClaw-v2026.3.28-blue)](https://docs.openclaw.ai)
+[![OpenClaw](https://img.shields.io/badge/OpenClaw-v2026.4.12-blue)](https://docs.openclaw.ai)
 [![Platform](https://img.shields.io/badge/Platform-WSL2%20Ubuntu-orange)](https://learn.microsoft.com/en-us/windows/wsl/)
 
 > 一条命令完成 OpenClaw + 飞书机器人的全套部署，适用于 WSL2 Ubuntu 环境。
@@ -16,7 +16,7 @@
 | Python 检查 | 确保 Python ≥ 3.8 |
 | Node.js 安装 | 通过 nvm 安装 Node.js ≥ 22，自动处理 nvm 冲突 |
 | Java 检查 | 确保 Java ≥ 8（openjdk-11） |
-| OpenClaw 安装 | 安装指定版本 OpenClaw（v2026.3.28） |
+| OpenClaw 安装 | 安装指定版本 OpenClaw（v2026.4.12） |
 | 配置生成 | 交互式收集参数，自动生成 `~/.openclaw/openclaw.json` |
 | 网关服务安装 | 安装 systemd 网关服务 |
 | 飞书插件安装 | 自动安装 `@larksuite/openclaw-lark` 并配置 |
@@ -96,8 +96,8 @@ openclaw doctor --fix         # 自动诊断并修复问题
 
 ## 版本信息
 
-- **脚本目标版本**：OpenClaw v2026.3.28
-- v2026.3.28 为重大架构升级版本：
+- **脚本目标版本**：OpenClaw v2026.4.12
+- v2026.4.12 为重大架构升级版本：
   - ClawHub 插件市场正式上线
   - Plugin SDK 重构为 `openclaw/plugin-sdk/*`
   - 环境变量前缀统一为 `OPENCLAW_*`
