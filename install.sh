@@ -306,7 +306,7 @@ for i in "${!MODEL_IDS[@]}"; do
             "input": ["text"],
             "cost": {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0},
             "contextWindow": 200000,
-            "maxTokens": 60000
+            "maxTokens": 20000
           }
 MEOF
 )
