@@ -3,7 +3,8 @@
 #  OpenClaw WSL2 Ubuntu 一键部署脚本 (最终加速版)
 #  安装版本：v2026.4.12
 #  baseUrl 固定：https://api-aigw.corp.hongsong.club/v1
-#  用户只需提供：API Key、Model ID、飞书 AppID/Secret
+#  默认主模型：MiniMax-M2.7，备用模型：glm-5.1
+#  用户只需提供：API Key、飞书 AppID/Secret
 # =============================================================
 
 set -euo pipefail
@@ -14,6 +15,10 @@ BLUE='\033[0;34m'; CYAN='\033[0;36m'; BOLD='\033[1m'; RESET='\033[0m'
 
 # 版本配置
 OPENCLAW_VERSION="2026.4.12"
+
+# 固定模型配置（无需用户输入）
+MODEL_IDS=("MiniMax-M2.7" "glm-5.1")
+PRIMARY_MODEL="MiniMax-M2.7"
 
 # 通用函数
 info()    { echo -e "${BLUE}[INFO]${RESET}  $*"; }
@@ -66,6 +71,8 @@ echo -e "${YELLOW}   - ClawHub 插件市场正式上线${RESET}"
 echo -e "${YELLOW}   - Plugin SDK 完全重构 (openclaw/plugin-sdk/*)${RESET}"
 echo -e "${YELLOW}   - 环境变量前缀统一为 OPENCLAW_*${RESET}"
 echo -e "${YELLOW}   - 工作目录迁移至 ~/.openclaw${RESET}"
+echo ""
+echo -e "${GREEN}🤖 默认模型配置：主模型 → MiniMax-M2.7，备用模型 → glm-5.1${RESET}"
 echo ""
 
 # ============================================================================
@@ -127,7 +134,6 @@ install_nvm() {
     info "正在安装 nvm（使用 Gitee 镜像）..."
     clean_npmrc_conflict
     
-    # 使用 curl 的超时参数：连接超时 5 秒，最大时间 15 秒
     if curl -fsSL --connect-timeout 5 --max-time 15 "$nvm_mirror" -o /tmp/nvm_install.sh; then
         bash /tmp/nvm_install.sh
         return 0
@@ -163,7 +169,6 @@ else
     
     clean_npmrc_conflict
     
-    # 检查 nvm 是否已安装
     if [[ -d "$HOME/.nvm" ]]; then
         info "检测到已安装 nvm，直接加载"
     else
@@ -172,7 +177,6 @@ else
     
     load_nvm || error "nvm 加载失败，请检查 $HOME/.nvm 目录"
     
-    # 配置 Node.js 镜像加速（淘宝镜像）
     export NVM_NODEJS_ORG_MIRROR="https://npmmirror.com/mirrors/node"
     
     info "正在安装 Node.js 22（使用国内镜像加速）..."
@@ -182,11 +186,9 @@ else
         nvm install 22 || error "Node.js 22 安装失败"
     fi
     
-    # 修复前缀冲突
     nvm use --delete-prefix v22.22.2 --silent 2>/dev/null || nvm use 22 || error "无法切换到 Node.js 22"
     nvm alias default 22
     
-    # 更新 shell 配置（仅当未配置时）
     for RC in "$HOME/.bashrc" "$HOME/.zshrc"; do
         if [[ -f "$RC" ]]; then
             if ! grep -q 'NVM_DIR' "$RC"; then
@@ -205,11 +207,9 @@ NVM_EOF
     success "Node.js $(node -v) 安装完成"
 fi
 
-# 确保当前 shell 使用正确版本
 nvm use 22 --silent 2>/dev/null || true
 success "npm：v$(npm -v)"
 
-# 配置 npm 镜像加速（不强制覆盖用户配置）
 if ! npm config get registry | grep -q "npmmirror"; then
     info "配置 npm 镜像加速（使用淘宝镜像）..."
     npm config set registry https://registry.npmmirror.com
@@ -217,10 +217,11 @@ if ! npm config get registry | grep -q "npmmirror"; then
 fi
 
 # ============================================================================
-# STEP 4：收集配置参数 (全部明文，并转义)
+# STEP 4：收集配置参数（已移除模型 ID 输入，使用固定默认模型）
 # ============================================================================
 step "STEP 4 | 收集配置参数"
 info "API Base URL（固定）：$CUSTOM_API_BASE"
+info "主模型：$PRIMARY_MODEL，备用模型：${MODEL_IDS[1]}"
 echo ""
 
 # API Key
@@ -228,23 +229,9 @@ input_box "1. API Key" "CUSTOM_API_KEY" false
 [[ -z "$CUSTOM_API_KEY" ]] && error "API Key 不能为空"
 CUSTOM_API_KEY_ESC=$(json_escape "$CUSTOM_API_KEY")
 
-# 模型 ID
-echo -e "\n${CYAN}┌─────────────────────────────────────────┐${RESET}"
-echo -e "${CYAN}│${RESET} ${BOLD}2. 模型 ID${RESET}"
-echo -e "${CYAN}│${RESET} 输入要使用的模型 ID，多个用空格分隔，第一个为默认主模型"
-echo -e "${CYAN}│${RESET} ${YELLOW}必须与 API 服务端支持的模型名称完全一致${RESET}"
-echo -e "${CYAN}│${RESET} 常用模型：claude-sonnet-4-6  claude-opus-4-6  gpt-5.3-codex"
-echo -e "${CYAN}└─────────────────────────────────────────┘${RESET}"
-read -rp "  ➜ 请输入: " MODEL_IDS_INPUT
-[[ -z "$MODEL_IDS_INPUT" ]] && error "至少填写一个模型 ID"
-read -ra MODEL_IDS <<< "$MODEL_IDS_INPUT"
-PRIMARY_MODEL="${MODEL_IDS[0]}"
-PRIMARY_MODEL_ESC=$(json_escape "$PRIMARY_MODEL")
-info "主模型：$PROVIDER_ID/$PRIMARY_MODEL"
-
 # 飞书配置
 echo -e "\n${CYAN}┌─────────────────────────────────────────┐${RESET}"
-echo -e "${CYAN}│${RESET} ${BOLD}3. 飞书 Channel 配置${RESET}"
+echo -e "${CYAN}│${RESET} ${BOLD}2. 飞书 Channel 配置${RESET}"
 echo -e "${CYAN}└─────────────────────────────────────────┘${RESET}"
 input_box "飞书机器人 App ID" "FEISHU_APP_ID" false
 [[ -z "$FEISHU_APP_ID" ]] && error "App ID 不能为空"
@@ -256,7 +243,7 @@ FEISHU_APP_SECRET_ESC=$(json_escape "$FEISHU_APP_SECRET")
 
 # 连接方式选择
 echo -e "\n${CYAN}┌─────────────────────────────────────────┐${RESET}"
-echo -e "${CYAN}│${RESET} ${BOLD}4. 连接方式${RESET}"
+echo -e "${CYAN}│${RESET} ${BOLD}3. 连接方式${RESET}"
 echo -e "${CYAN}│${RESET} ${CYAN}1${RESET}) websocket（推荐）  ${CYAN}2${RESET}) longpolling"
 echo -e "${CYAN}└─────────────────────────────────────────┘${RESET}"
 read -rp "  ➜ 选择 [1/2，默认 1]: " CONN_CHOICE
@@ -267,6 +254,9 @@ esac
 info "连接方式：$CONNECTION_MODE"
 
 success "参数收集完成，开始部署..."
+
+# 主模型转义（备用模型在构造 JSON 时会处理）
+PRIMARY_MODEL_ESC=$(json_escape "$PRIMARY_MODEL")
 
 # ============================================================================
 # STEP 5：安装 OpenClaw (指定版本)
@@ -302,7 +292,7 @@ mkdir -p "$OPENCLAW_DIR"
   warn "原配置已备份至 $BAK"
 }
 
-# 构造 models 数组
+# 构造 models 数组（使用固定模型）
 MODELS_JSON="["
 for i in "${!MODEL_IDS[@]}"; do
   M="${MODEL_IDS[$i]}"
@@ -430,7 +420,6 @@ if ! npx -y @larksuite/openclaw-lark install; then
   fi
 fi
 
-# 验证插件
 if command -v openclaw &>/dev/null && openclaw plugins list 2>/dev/null | grep -qi "lark"; then
   success "飞书插件安装完成，已被 OpenClaw 识别"
 else
