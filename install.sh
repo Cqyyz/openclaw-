@@ -217,28 +217,9 @@ if ! npm config get registry | grep -q "npmmirror"; then
 fi
 
 # ============================================================================
-# STEP 4：检查 Java (≥8)
+# STEP 4：收集配置参数 (全部明文，并转义)
 # ============================================================================
-step "STEP 4 | 检查 Java (≥8)"
-if command -v java &>/dev/null; then
-    JAVA_VER=$(java -version 2>&1 | awk -F '"' '/version/ {print $2}' | awk -F. '{print $1}')
-    if [[ "$JAVA_VER" -ge 8 ]]; then
-        success "Java $JAVA_VER (≥8) 已安装"
-    else
-        warn "Java $JAVA_VER 低于 8，将升级..."
-        sudo apt update
-        sudo apt-get install -y openjdk-17-jre-headless -qq && success "Java  安装完成"
-    fi
-else
-    warn "Java 未安装，正在安装 openjdk-17-jre-headless..."
-    sudo apt update
-    sudo apt-get install -y openjdk-17-jre-headless  && success "Java 安装完成"
-fi
-
-# ============================================================================
-# STEP 5：收集配置参数 (全部明文，并转义)
-# ============================================================================
-step "STEP 5 | 收集配置参数"
+step "STEP 4 | 收集配置参数"
 info "API Base URL（固定）：$CUSTOM_API_BASE"
 echo ""
 
@@ -288,9 +269,9 @@ info "连接方式：$CONNECTION_MODE"
 success "参数收集完成，开始部署..."
 
 # ============================================================================
-# STEP 6：安装 OpenClaw (指定版本)
+# STEP 5：安装 OpenClaw (指定版本)
 # ============================================================================
-step "STEP 6 | 安装 OpenClaw v${OPENCLAW_VERSION}"
+step "STEP 5 | 安装 OpenClaw v${OPENCLAW_VERSION}"
 info "正在安装 OpenClaw ${OPENCLAW_VERSION}..."
 if command -v openclaw &>/dev/null; then
   info "已安装 $(openclaw --version 2>/dev/null)，将更新到 ${OPENCLAW_VERSION}..."
@@ -308,9 +289,9 @@ else
 fi
 
 # ============================================================================
-# STEP 7：生成 openclaw.json (JSON 转义)
+# STEP 6：生成 openclaw.json (JSON 转义)
 # ============================================================================
-step "STEP 7 | 写入配置 (~/.openclaw/openclaw.json)"
+step "STEP 6 | 写入配置 (~/.openclaw/openclaw.json)"
 OPENCLAW_DIR="$HOME/.openclaw"
 CONFIG_FILE="$OPENCLAW_DIR/openclaw.json"
 mkdir -p "$OPENCLAW_DIR"
@@ -419,9 +400,9 @@ JSONEOF
 success "配置文件写入完成：$CONFIG_FILE"
 
 # ============================================================================
-# STEP 8：安装网关服务
+# STEP 7：安装网关服务
 # ============================================================================
-step "STEP 8 | 安装 OpenClaw 网关服务"
+step "STEP 7 | 安装 OpenClaw 网关服务"
 if openclaw gateway install; then
   success "网关服务安装完成"
 else
@@ -430,9 +411,9 @@ else
 fi
 
 # ============================================================================
-# STEP 9：安装飞书插件（自动读取配置）
+# STEP 8：安装飞书插件（自动读取配置）
 # ============================================================================
-step "STEP 9 | 安装飞书插件 (npx @larksuite/openclaw-lark install)"
+step "STEP 8 | 安装飞书插件 (npx @larksuite/openclaw-lark install)"
 info "插件将自动从 $CONFIG_FILE 读取飞书凭据..."
 
 if ! npx -y @larksuite/openclaw-lark install; then
@@ -457,9 +438,9 @@ else
 fi
 
 # ============================================================================
-# STEP 10：验证配置（隐藏敏感字段）
+# STEP 9：验证配置（隐藏敏感字段）
 # ============================================================================
-step "STEP 10 | 验证配置"
+step "STEP 9 | 验证配置"
 if command -v python3 &>/dev/null; then
   info "配置预览（敏感值已隐藏）："
   python3 - << PYEOF
