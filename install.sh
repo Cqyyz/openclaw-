@@ -1,11 +1,10 @@
 #!/usr/bin/env bash
 # =============================================================
-#  OpenClaw WSL2 Ubuntu 一键部署脚本 (终极加速版 v3)
+#  OpenClaw WSL2 Ubuntu 一键部署脚本 (最终加速版)
 #  安装版本：v2026.4.12
 #  baseUrl 固定：https://api-aigw.corp.hongsong.club/v1
-#  默认主模型：MiniMax-M2.7  备用模型：glm-5.1
+#  默认主模型：MiniMax-M2.7，备用模型：glm-5.1
 #  用户只需提供：API Key、飞书 AppID/Secret
-#  加速特性：多镜像重试、超时控制、无审计、生产模式
 # =============================================================
 
 set -euo pipefail
@@ -52,34 +51,6 @@ input_box() {
     fi
 }
 
-# =============== 多镜像加速安装函数（含超时） ===============
-npm_install_fast() {
-    local pkg_spec="$1"
-    local global_flag="${2:-}"
-    local registries=(
-        "https://registry.npmmirror.com"
-        "https://mirrors.huaweicloud.com/repository/npm/"
-        "https://mirrors.cloud.tencent.com/npm/"
-    )
-    for reg in "${registries[@]}"; do
-        info "尝试镜像 ${reg} 安装 ${pkg_spec} ..."
-        # timeout 180s 防止单个源无限卡死
-        if timeout 180 npm install ${global_flag} "${pkg_spec}" \
-            --registry="${reg}" \
-            --fetch-timeout=30000 \
-            --no-audit \
-            --no-fund \
-            --production \
-            --legacy-peer-deps \
-            --loglevel=error; then
-            return 0
-        fi
-        warn "镜像 ${reg} 失败或超时，切换下一个..."
-    done
-    return 1
-}
-# ============================================================
-
 # 固定配置
 CUSTOM_API_BASE="https://api-aigw.corp.hongsong.club/v1"
 PROVIDER_ID="custom-api-aigw-corp-hongsong-club"
@@ -92,7 +63,7 @@ cat << 'BANNER'
  | (_) | '_ \ / -_) ' \ (__| / _/ _ \ V  V /
   \___/| .__/ \___|_||_\___|_\__\___/\_/\_/ 
        |_|  WSL2 Ubuntu 一键部署脚本
-              版本：2026.4.12 (终极加速版)
+              版本：2026.4.12 (加速版)
 BANNER
 echo -e "${RESET}"
 echo -e "${YELLOW}⚠️  版本说明：v2026.4.12 是重大架构升级版本${RESET}"
@@ -138,6 +109,7 @@ fi
 # ============================================================================
 step "STEP 3 | 检查 Node.js (≥22)"
 
+# 清理 nvm 冲突的 npm 配置
 clean_npmrc_conflict() {
     if [[ -f "$HOME/.npmrc" ]]; then
         if grep -q "prefix" "$HOME/.npmrc" || grep -q "globalconfig" "$HOME/.npmrc"; then
@@ -156,10 +128,12 @@ clean_npmrc_conflict() {
     fi
 }
 
+# 快速安装 nvm（直接使用 Gitee 镜像，设置超时）
 install_nvm() {
     local nvm_mirror="https://gitee.com/mirrors/nvm/raw/master/install.sh"
     info "正在安装 nvm（使用 Gitee 镜像）..."
     clean_npmrc_conflict
+    
     if curl -fsSL --connect-timeout 5 --max-time 15 "$nvm_mirror" -o /tmp/nvm_install.sh; then
         bash /tmp/nvm_install.sh
         return 0
@@ -168,6 +142,7 @@ install_nvm() {
     fi
 }
 
+# 加载 nvm
 load_nvm() {
     export NVM_DIR="$HOME/.nvm"
     if [[ -s "$NVM_DIR/nvm.sh" ]]; then
@@ -203,6 +178,7 @@ else
     load_nvm || error "nvm 加载失败，请检查 $HOME/.nvm 目录"
     
     export NVM_NODEJS_ORG_MIRROR="https://npmmirror.com/mirrors/node"
+    
     info "正在安装 Node.js 22（使用国内镜像加速）..."
     if ! nvm install 22; then
         warn "国内镜像失败，尝试官方源..."
@@ -234,21 +210,26 @@ fi
 nvm use 22 --silent 2>/dev/null || true
 success "npm：v$(npm -v)"
 
-# 清除旧的 registry 配置（我们将使用函数内动态指定）
-npm config delete registry 2>/dev/null || true
+if ! npm config get registry | grep -q "npmmirror"; then
+    info "配置 npm 镜像加速（使用淘宝镜像）..."
+    npm config set registry https://registry.npmmirror.com
+    success "npm 镜像配置完成"
+fi
 
 # ============================================================================
-# STEP 4：收集配置参数（已移除模型 ID 输入）
+# STEP 4：收集配置参数（已移除模型 ID 输入，使用固定默认模型）
 # ============================================================================
 step "STEP 4 | 收集配置参数"
 info "API Base URL（固定）：$CUSTOM_API_BASE"
 info "主模型：$PRIMARY_MODEL，备用模型：${MODEL_IDS[1]}"
 echo ""
 
+# API Key
 input_box "1. API Key" "CUSTOM_API_KEY" false
 [[ -z "$CUSTOM_API_KEY" ]] && error "API Key 不能为空"
 CUSTOM_API_KEY_ESC=$(json_escape "$CUSTOM_API_KEY")
 
+# 飞书配置
 echo -e "\n${CYAN}┌─────────────────────────────────────────┐${RESET}"
 echo -e "${CYAN}│${RESET} ${BOLD}2. 飞书 Channel 配置${RESET}"
 echo -e "${CYAN}└─────────────────────────────────────────┘${RESET}"
@@ -260,6 +241,7 @@ input_box "飞书机器人 App Secret" "FEISHU_APP_SECRET" false
 [[ -z "$FEISHU_APP_SECRET" ]] && error "App Secret 不能为空"
 FEISHU_APP_SECRET_ESC=$(json_escape "$FEISHU_APP_SECRET")
 
+# 连接方式选择
 echo -e "\n${CYAN}┌─────────────────────────────────────────┐${RESET}"
 echo -e "${CYAN}│${RESET} ${BOLD}3. 连接方式${RESET}"
 echo -e "${CYAN}│${RESET} ${CYAN}1${RESET}) websocket（推荐）  ${CYAN}2${RESET}) longpolling"
@@ -272,20 +254,32 @@ esac
 info "连接方式：$CONNECTION_MODE"
 
 success "参数收集完成，开始部署..."
+
+# 主模型转义（备用模型在构造 JSON 时会处理）
 PRIMARY_MODEL_ESC=$(json_escape "$PRIMARY_MODEL")
 
 # ============================================================================
-# STEP 5：安装 OpenClaw (加速版)
+# STEP 5：安装 OpenClaw (指定版本)
 # ============================================================================
-step "STEP 5 | 安装 OpenClaw v${OPENCLAW_VERSION} (多镜像加速)"
-info "正在快速安装 OpenClaw ${OPENCLAW_VERSION}..."
-if ! npm_install_fast "openclaw@${OPENCLAW_VERSION}" "-g"; then
-    error "OpenClaw 安装失败，请检查网络或手动安装"
+step "STEP 5 | 安装 OpenClaw v${OPENCLAW_VERSION}"
+info "正在安装 OpenClaw ${OPENCLAW_VERSION}..."
+if command -v openclaw &>/dev/null; then
+  info "已安装 $(openclaw --version 2>/dev/null)，将更新到 ${OPENCLAW_VERSION}..."
+  npm install -g "openclaw@${OPENCLAW_VERSION}" --unsafe-perm
+else
+  npm install -g "openclaw@${OPENCLAW_VERSION}" --unsafe-perm
 fi
-success "OpenClaw：$(openclaw --version 2>/dev/null || echo '安装成功，版本检测暂不可用')"
+
+command -v openclaw &>/dev/null || error "OpenClaw 安装失败，请检查网络或 npm 权限"
+INSTALLED_VERSION=$(openclaw --version 2>/dev/null || echo "unknown")
+if [[ "$INSTALLED_VERSION" != *"${OPENCLAW_VERSION}"* ]]; then
+  warn "安装的版本 ${INSTALLED_VERSION} 与目标版本 ${OPENCLAW_VERSION} 不完全匹配"
+else
+  success "OpenClaw：${INSTALLED_VERSION}"
+fi
 
 # ============================================================================
-# STEP 6：生成 openclaw.json
+# STEP 6：生成 openclaw.json (JSON 转义)
 # ============================================================================
 step "STEP 6 | 写入配置 (~/.openclaw/openclaw.json)"
 OPENCLAW_DIR="$HOME/.openclaw"
@@ -298,7 +292,7 @@ mkdir -p "$OPENCLAW_DIR"
   warn "原配置已备份至 $BAK"
 }
 
-# 构造 models 数组
+# 构造 models 数组（使用固定模型）
 MODELS_JSON="["
 for i in "${!MODEL_IDS[@]}"; do
   M="${MODEL_IDS[$i]}"
@@ -329,8 +323,10 @@ for i in "${!MODEL_IDS[@]}"; do
 done
 ALIAS_MAP+="}"
 
+# 生成随机网关 token
 GATEWAY_TOKEN=$(openssl rand -hex 24)
 
+# 写入配置文件
 cat > "$CONFIG_FILE" << JSONEOF
 {
   "models": {
@@ -390,6 +386,7 @@ cat > "$CONFIG_FILE" << JSONEOF
 }
 JSONEOF
 
+[[ -f "$CONFIG_FILE" ]] || error "配置文件写入失败，请检查磁盘空间或权限"
 success "配置文件写入完成：$CONFIG_FILE"
 
 # ============================================================================
@@ -404,26 +401,23 @@ else
 fi
 
 # ============================================================================
-# STEP 8：安装飞书插件（加速版）
+# STEP 8：安装飞书插件（自动读取配置）
 # ============================================================================
-step "STEP 8 | 安装飞书插件 (加速版)"
-info "先全局安装 @larksuite/openclaw-lark ..."
-if ! npm_install_fast "@larksuite/openclaw-lark" "-g"; then
-    error "飞书插件安装失败"
-fi
+step "STEP 8 | 安装飞书插件 (npx @larksuite/openclaw-lark install)"
+info "插件将自动从 $CONFIG_FILE 读取飞书凭据..."
 
-info "执行 openclaw-lark install（自动读取配置）..."
-if ! openclaw-lark install; then
-    warn "首次安装失败，尝试修复依赖..."
-    PLUGIN_DIR=$(find "$HOME/.openclaw" -name "openclaw-lark" -type d 2>/dev/null | head -1)
-    if [[ -n "$PLUGIN_DIR" && -f "$PLUGIN_DIR/package.json" ]]; then
-        cd "$PLUGIN_DIR"
-        npm_install_fast "openclaw@${OPENCLAW_VERSION}"
-        cd - > /dev/null
-    fi
-    if ! openclaw-lark install; then
-        error "飞书插件安装失败，请手动执行：openclaw-lark install"
-    fi
+if ! npx -y @larksuite/openclaw-lark install; then
+  warn "飞书插件首次安装失败，尝试修复依赖..."
+  PLUGIN_DIR=$(find "$HOME/.openclaw" -name "openclaw-lark" -type d 2>/dev/null | head -1)
+  if [[ -n "$PLUGIN_DIR" && -f "$PLUGIN_DIR/package.json" ]]; then
+    info "修复插件依赖: $PLUGIN_DIR"
+    cd "$PLUGIN_DIR"
+    npm install "openclaw@${OPENCLAW_VERSION}" --save --unsafe-perm 2>/dev/null || true
+    cd - > /dev/null
+  fi
+  if ! npx -y @larksuite/openclaw-lark install; then
+    error "飞书插件安装失败，请检查网络或手动执行：npx -y @larksuite/openclaw-lark install"
+  fi
 fi
 
 if command -v openclaw &>/dev/null && openclaw plugins list 2>/dev/null | grep -qi "lark"; then
@@ -433,7 +427,7 @@ else
 fi
 
 # ============================================================================
-# STEP 9：验证配置
+# STEP 9：验证配置（隐藏敏感字段）
 # ============================================================================
 step "STEP 9 | 验证配置"
 if command -v python3 &>/dev/null; then
@@ -446,6 +440,8 @@ masked = re.sub(r'("apiKey"|"appSecret"|"token"):\s*"([^"]{4,})"',
                 lambda m: f'{m.group(1)}: "****{m.group(2)[-4:]}"', raw)
 print(masked)
 PYEOF
+else
+  warn "python3 未安装，无法预览配置内容，但文件已正确写入"
 fi
 
 # ============================================================================
@@ -461,7 +457,14 @@ cat << 'EOF'
 EOF
 echo -e "${RESET}"
 echo ""
-echo -e "  ${BOLD}📌 下一步 — 启动 OpenClaw 网关：${RESET}"
+echo -e "  ${BOLD}📌 v2026.4.12 重要提醒：${RESET}"
+echo -e "     • 插件安装优先使用 ClawHub 市场"
+echo -e "     • Plugin SDK 已变更为 openclaw/plugin-sdk/*"
+echo -e "     • 环境变量前缀统一为 OPENCLAW_*"
+echo -e "     • 工作目录统一为 ~/.openclaw"
+echo -e "     • 若遇到飞书插件加载失败，请参考排障文档"
+echo ""
+echo -e "  ${BOLD}下一步 — 启动 OpenClaw 网关：${RESET}"
 echo -e "    openclaw gateway start"
 echo ""
 echo -e "  ${BOLD}管理命令：${RESET}"
