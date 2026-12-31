@@ -1,7 +1,7 @@
 # OpenClaw WSL2 一键部署脚本
 
 [![Shell](https://img.shields.io/badge/Shell-Bash-green)](https://www.gnu.org/software/bash/)
-[![OpenClaw](https://img.shields.io/badge/OpenClaw-v2026.12.16-blue)](https://docs.openclaw.ai)
+[![OpenClaw](https://img.shields.io/badge/OpenClaw-latest-blue)](https://docs.openclaw.ai)
 [![Platform](https://img.shields.io/badge/Platform-WSL2%20Ubuntu-orange)](https://learn.microsoft.com/en-us/windows/wsl/)
 
 > 一条命令完成 OpenClaw + 飞书机器人的全套部署，适用于 WSL2 Ubuntu 环境。
@@ -15,7 +15,7 @@
 | 基础工具检查 | 自动安装 `curl` / `git` / `openssl` |
 | Node.js 检查与安装 | 确保 Node.js 满足 `>=24.16.0 <25` 或 `>=26.1.0`（不支持 Node 22/23/25），不满足或全局目录不可写时通过 nvm 安装 Node.js 24 |
 | 参数收集 | 交互式收集 API Key、飞书 App ID 和 App Secret |
-| OpenClaw 安装 | 安装指定版本 OpenClaw（`openclaw@2026.12.16`） |
+| OpenClaw 安装 | 默认安装最新稳定版 OpenClaw（`openclaw@latest`），支持通过 `OPENCLAW_VERSION` 环境变量指定版本 |
 | 配置生成 | 自动生成 `~/.openclaw/openclaw.json`（默认模型 `deepseek-v4-flash`，飞书 `websocket`） |
 | 配置校验与预览 | 执行 `openclaw config validate` 并输出脱敏后的配置预览 |
 | 网关服务安装 | 安装 systemd 网关服务 |
@@ -91,12 +91,12 @@ bash <(curl -fsSL https://raw.githubusercontent.com/Cqyyz/openclaw-/main/upgrade
  | (_) | '_ \ / -_) ' \(__| / _/ _ \ V  V /
   \___/| .__/ \___|_||_\___|_\__\___/\_/\_/
        |_|  WSL2 Ubuntu 一键部署脚本
-              版本：2026.12.16
+              版本：latest（默认安装最新稳定版）
 
 ━━━ STEP 1 | 检查基础工具 (curl / git / openssl) ━━━
 ━━━ STEP 2 | 检查 Node.js（要求 24.16.0+ 的 24.x，或 26.1.0+） ━━━
 ━━━ STEP 3 | 收集配置参数 ━━━      ← 交互式输入
-━━━ STEP 4 | 安装 OpenClaw v2026.12.16 ━━━
+━━━ STEP 4 | 安装 OpenClaw（latest） ━━━
 ━━━ STEP 5 | 写入配置 (~/.openclaw/openclaw.json) ━━━
 ━━━ STEP 6 | 校验配置并预览（敏感值已隐藏） ━━━
 ━━━ STEP 7 | 安装 OpenClaw 网关服务 ━━━
@@ -133,7 +133,7 @@ openclaw doctor --fix              # 自动诊断并修复问题
 
 ## 版本信息
 
-- **脚本目标版本**：OpenClaw `v2026.12.16`
+- **脚本目标版本**：默认安装 OpenClaw 最新稳定版（`latest`），如需指定版本可运行 `OPENCLAW_VERSION=2026.12.16 bash <(curl -fsSL https://raw.githubusercontent.com/Cqyyz/openclaw-/main/install.sh)`
 
 ## 许可证
 
