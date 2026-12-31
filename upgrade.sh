@@ -6,8 +6,9 @@
 #    1. 备份现有配置 ~/.openclaw/openclaw.json
 #    2. 自动检测/升级 Node.js（通过 nvm 切换并设为默认）
 #    3. 在新 Node 环境下重新安装目标版本 OpenClaw（解决切换 Node 后命令丢失）
-#    4. 自动校验/修复旧配置（openclaw config validate / doctor --fix）
-#    5. 重新安装并切换重启网关服务（确保指向新 Node 与 OpenClaw 路径）
+#    4. 停止旧网关并将网关服务重新绑定到当前 Node / OpenClaw 运行时
+#    5. 在网关离线且 CLI/服务版本一致后执行迁移与配置修复（doctor --fix / config validate）
+#    6. 启动网关并检查服务状态
 #
 #  用法：
 #    bash upgrade.sh              # 升级到 npm latest 最新版本
@@ -283,7 +284,7 @@ if command -v npm >/dev/null 2>&1; then
     configure_npm_registry
 fi
 
-# STEP 2：升级前备份（完整备份优先，失败则至少备份 openclaw.json）
+# STEP 2：升级前备份（优先用 OpenClaw 官方备份；失败时归档整个数据目录）
 step "STEP 2 | 备份现有配置与数据"
 mkdir -p "$HOME/openclaw-backup"
 if command -v openclaw >/dev/null 2>&1; then
@@ -291,7 +292,21 @@ if command -v openclaw >/dev/null 2>&1; then
         BACKUP_FILE="$HOME/openclaw-backup"
         success "已完成 OpenClaw 完整备份并校验：$BACKUP_FILE"
     else
-        warn "openclaw backup create 失败或当前版本不支持，改为备份配置文件"
+        warn "openclaw backup create 失败或当前版本不支持，改为归档数据目录"
+    fi
+fi
+if [[ -z "$BACKUP_FILE" && -d "$OPENCLAW_DIR" ]]; then
+    info "先停止网关以确保归档数据一致..."
+    openclaw gateway stop --force >/dev/null 2>&1 || true
+    FALLBACK_BACKUP="$HOME/openclaw-backup/openclaw-data-$(date +%Y%m%d%H%M%S).tar.gz"
+    info "正在归档 $OPENCLAW_DIR 到 $FALLBACK_BACKUP（数据量大时可能耗时较长）..."
+    if tar -czf "$FALLBACK_BACKUP" -C "$HOME" .openclaw 2>/dev/null; then
+        chmod 600 "$FALLBACK_BACKUP"
+        BACKUP_FILE="$FALLBACK_BACKUP"
+        success "已完整归档备份 OpenClaw 数据目录：$BACKUP_FILE"
+    else
+        rm -f "$FALLBACK_BACKUP"
+        warn "数据目录归档失败，改为仅备份配置文件"
     fi
 fi
 if [[ -z "$BACKUP_FILE" && -f "$CONFIG_FILE" ]]; then
@@ -360,7 +375,7 @@ step "STEP 5 | 安装 / 升级 OpenClaw v${TARGET_VERSION}"
 if [[ "$NEED_OPENCLAW_INSTALL" == "true" ]]; then
     if command -v openclaw >/dev/null 2>&1; then
         info "尝试先停止旧网关服务..."
-        openclaw gateway stop >/dev/null 2>&1 || true
+        openclaw gateway stop --force >/dev/null 2>&1 || true
     fi
     if [[ "$NODE_CHANGED" == "true" ]]; then
         info "检测到 Node.js 已切换，将在新 Node 环境下重新安装 openclaw@${TARGET_VERSION}..."
@@ -387,8 +402,39 @@ if [[ "$NEW_OPENCLAW" != *"$TARGET_VERSION"* ]]; then
 fi
 success "OpenClaw 已就绪：${NEW_OPENCLAW}（$(command -v openclaw)）"
 
-# STEP 6：执行升级后迁移与配置修复（openclaw doctor --fix）
-step "STEP 6 | 执行迁移并校验配置"
+# STEP 6：停止旧网关并把服务重新绑定到当前 Node / OpenClaw 运行时
+# 新版 CLI 在执行数据库迁移前会核对网关服务所用的运行时版本；如果服务仍指向
+# 旧版 Node / OpenClaw，doctor --fix 会拒绝前向迁移。因此必须先完成运行时切换。
+step "STEP 6 | 切换网关服务运行时并停止网关"
+NODE_BIN_PATH="$(command -v node)"
+info "当前 Node：${NODE_BIN_PATH}"
+info "当前 OpenClaw：$(command -v openclaw)"
+
+info "正在停止旧网关服务..."
+openclaw gateway stop --force >/dev/null 2>&1 || true
+
+info "正在将网关服务绑定到 Node：${NODE_BIN_PATH}"
+if [[ -d "$HOME/.config/systemd/user" ]]; then
+    chmod go-w "$HOME/.config/systemd/user" 2>/dev/null || true
+fi
+if openclaw gateway install --force --runtime-path "$NODE_BIN_PATH" 2>/dev/null \
+    || openclaw gateway install --force 2>/dev/null \
+    || openclaw gateway install; then
+    success "网关服务已重新注册到当前 Node / OpenClaw 环境"
+else
+    warn "网关服务安装失败（WSL2 未启用 systemd 时属常见现象）"
+fi
+
+# gateway install 会顺带启动服务；数据库迁移要求网关处于停止状态，这里再停一次。
+info "正在停止网关服务，确保迁移时网关处于离线状态..."
+if openclaw gateway stop --force >/dev/null 2>&1; then
+    success "网关已停止"
+else
+    warn "网关停止命令未成功返回；如迁移仍提示版本冲突，请手动执行：openclaw gateway stop --force"
+fi
+
+# STEP 7：执行升级后迁移与配置修复（openclaw doctor --fix）
+step "STEP 7 | 执行迁移并校验配置"
 if openclaw doctor --fix; then
     success "openclaw doctor --fix 执行完成"
 else
@@ -404,22 +450,26 @@ else
     warn "未检测到 $CONFIG_FILE，跳过配置校验"
 fi
 
-# STEP 7：切换并重启网关服务（将 runtime 钉在当前 Node 绝对路径上）
-step "STEP 7 | 切换并重启 OpenClaw 网关"
-if [[ -d "$HOME/.config/systemd/user" ]]; then
-    chmod go-w "$HOME/.config/systemd/user" 2>/dev/null || true
-fi
-NODE_BIN_PATH="$(command -v node)"
-info "正在将网关服务绑定到 Node：${NODE_BIN_PATH}"
-if openclaw gateway install --force --runtime-path "$NODE_BIN_PATH" 2>/dev/null \
-    || openclaw gateway install --force 2>/dev/null \
-    || openclaw gateway install; then
-    success "网关服务已重新注册到当前 Node / OpenClaw 环境"
-else
-    warn "网关服务安装失败（WSL2 未启用 systemd 时属常见现象），将尝试直接重启网关"
-fi
-
-if openclaw gateway restart 2>/dev/null || openclaw gateway start; then
+# STEP 8：启动网关并检查状态
+step "STEP 8 | 启动 OpenClaw 网关"
+GATEWAY_STARTED=false
+for attempt in 1 2 3; do
+    if [[ "$attempt" == "1" ]]; then
+        if openclaw gateway restart 2>/dev/null || openclaw gateway start; then
+            GATEWAY_STARTED=true
+            break
+        fi
+    else
+        # doctor --fix 可能仍有 SQLite 离线维护在收尾，稍等后重试启动
+        warn "网关暂未就绪，15 秒后进行第 ${attempt} 次启动尝试..."
+        sleep 15
+        if openclaw gateway start; then
+            GATEWAY_STARTED=true
+            break
+        fi
+    fi
+done
+if [[ "$GATEWAY_STARTED" == "true" ]]; then
     success "网关已启动 / 重启"
 else
     warn "网关自动启动失败，请手动执行：openclaw gateway start"
@@ -435,7 +485,7 @@ echo -e "${GREEN}${BOLD}║         🎉 OpenClaw 升级完成！           ║$
 echo -e "${GREEN}${BOLD}╚══════════════════════════════════════════╝${RESET}"
 echo -e "  • Node.js：  v${OLD_NODE}  →  v${CURRENT_NODE}"
 echo -e "  • OpenClaw： ${OLD_OPENCLAW}  →  ${NEW_OPENCLAW}"
-[[ -n "$BACKUP_FILE" ]] && echo -e "  • 配置备份： ${BACKUP_FILE}"
+[[ -n "$BACKUP_FILE" ]] && echo -e "  • 备份位置： ${BACKUP_FILE}"
 if [[ "$NODE_CHANGED" == "true" ]]; then
     echo ""
     echo -e "  ${YELLOW}提示：本次切换了 Node.js 版本，请执行以下命令刷新当前终端环境或重开终端：${RESET}"
