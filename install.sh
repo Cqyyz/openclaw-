@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # =============================================================
 #  OpenClaw WSL2 Ubuntu 一键部署脚本
-#  目标版本：openclaw@2026.12.16
+#  目标版本：openclaw@latest（默认安装最新稳定版）
 #  Node 要求：>=24.16.0 <25 或 >=26.1.0
 #  baseUrl 固定：https://api-aigw.corp.hongsong.club/v1
 #  默认模型：deepseek-v4-flash
@@ -24,8 +24,8 @@ umask 077
 RED='\033[0;31m'; GREEN='\033[0;32m'; YELLOW='\033[1;33m'
 BLUE='\033[0;34m'; CYAN='\033[0;36m'; BOLD='\033[1m'; RESET='\033[0m'
 
-# 版本配置（npm 上使用点分日期格式，2026-1216 即 2026.12.16）
-OPENCLAW_VERSION="2026.12.16"
+# 版本配置（默认安装最新稳定版，也可通过环境变量 OPENCLAW_VERSION 指定）
+OPENCLAW_VERSION="${OPENCLAW_VERSION:-latest}"
 OPENCLAW_NPM_SPEC="openclaw@${OPENCLAW_VERSION}"
 
 # Node 版本要求（来自 openclaw@2026.12.16 的 engines.node）
@@ -328,7 +328,7 @@ cat << 'BANNER'
  | (_) | '_ \ / -_) ' \ (__| / _/ _ \ V  V /
   \___/| .__/ \___|_||_\___|_\__\___/\_/\_/ 
        |_|  WSL2 Ubuntu 一键部署脚本
-              版本：2026.12.16
+              版本：latest（默认安装最新稳定版）
 BANNER
 echo -e "${RESET}"
 echo -e "${GREEN}🤖 默认模型配置：${PRIMARY_MODEL}${RESET}"
@@ -426,12 +426,12 @@ FEISHU_APP_SECRET_ESC=$(json_escape "$FEISHU_APP_SECRET")
 success "参数收集完成，开始部署..."
 
 # ============================================================================
-# STEP 4：安装 OpenClaw（指定版本）
+# STEP 4：安装 OpenClaw（默认 latest 最新版）
 # ============================================================================
-step "STEP 4 | 安装 OpenClaw v${OPENCLAW_VERSION}"
+step "STEP 4 | 安装 OpenClaw（${OPENCLAW_VERSION}）"
 
 if command -v openclaw >/dev/null 2>&1; then
-    info "检测到已安装 $(openclaw --version 2>/dev/null || echo '未知版本')，将安装目标版本 ${OPENCLAW_VERSION}..."
+    info "检测到已安装 $(openclaw --version 2>/dev/null || echo '未知版本')，将安装 ${OPENCLAW_NPM_SPEC}..."
 fi
 
 NPM_INSTALL_FLAGS=(--no-fund --no-audit)
@@ -449,7 +449,7 @@ hash -r
 
 command -v openclaw >/dev/null 2>&1 || error "OpenClaw 安装后命令不可用，请检查 npm 全局 bin 是否在 PATH 中"
 INSTALLED_VERSION=$(openclaw --version 2>/dev/null || true)
-if [[ "$INSTALLED_VERSION" != *"$OPENCLAW_VERSION"* ]]; then
+if [[ "$OPENCLAW_VERSION" != "latest" && "$INSTALLED_VERSION" != *"$OPENCLAW_VERSION"* ]]; then
     error "已安装版本 ${INSTALLED_VERSION:-未知} 与目标版本 ${OPENCLAW_VERSION} 不一致"
 fi
 success "OpenClaw：${INSTALLED_VERSION}"
@@ -632,12 +632,13 @@ echo -e "${GREEN}${BOLD}"
 cat << 'EOF'
 ╔══════════════════════════════════════════╗
 ║         🎉 OpenClaw 部署完成！           ║
-║           版本：2026.12.16               ║
+║       已安装 OpenClaw 最新稳定版         ║
 ╚══════════════════════════════════════════╝
 EOF
 echo -e "${RESET}"
 echo ""
 echo -e "  ${BOLD}📌 本次部署要点：${RESET}"
+echo -e "     • OpenClaw 版本：${INSTALLED_VERSION}"
 echo -e "     • 默认模型：${PRIMARY_MODEL}"
 echo -e "     • Node.js 要求：${NODE_MIN_24}+（24.x）或 ${NODE_MIN_26}+"
 echo -e "     • 飞书：使用 OpenClaw 官方内置插件（无需单独安装），连接方式：websocket"
