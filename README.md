@@ -49,7 +49,7 @@ openclaw gateway start
 
 ## 自动检测与升级（从旧版本如 v2026.4.12 升级）
 
-如果机器上已部署旧版本 OpenClaw，可直接运行 `upgrade.sh` 自动完成：**完整备份 → 自动检测/升级 Node.js（nvm 切换并设 default）→ 停旧网关并在新 Node 下重装 OpenClaw → `openclaw doctor --fix` 迁移与校验 → 绑定新 Node 路径并重启网关**。
+如果机器上已部署旧版本 OpenClaw，可直接运行 `upgrade.sh` 自动完成：**完整备份 → 自动检测/升级 Node.js（nvm 切换并设 default）→ 停旧网关并在新 Node 下重装 OpenClaw → 将网关服务重新绑定到新 Node 并停止 → `openclaw doctor --fix` 迁移与校验 → 启动网关并检查状态**。只有先把网关服务切到与 CLI 相同的版本，数据库迁移才不会因新旧版本不一致而被拒绝。
 
 ```bash
 # 升级到 npm latest 最新稳定版
