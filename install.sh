@@ -28,7 +28,7 @@ BLUE='\033[0;34m'; CYAN='\033[0;36m'; BOLD='\033[1m'; RESET='\033[0m'
 OPENCLAW_VERSION="${OPENCLAW_VERSION:-latest}"
 OPENCLAW_NPM_SPEC="openclaw@${OPENCLAW_VERSION}"
 
-# Node 版本要求（来自 openclaw@2026.12.16 的 engines.node）
+# Node 版本要求（来自 openclaw@2026.12.x 的 engines.node）
 NODE_INSTALL_MAJOR="24"
 NODE_MIN_24="24.16.0"
 NODE_MIN_26="26.1.0"
@@ -43,7 +43,7 @@ PRIMARY_MODEL="deepseek-v4-flash"
 # 固定配置
 CUSTOM_API_BASE="https://api-aigw.corp.hongsong.club/v1"
 PROVIDER_ID="custom-api-aigw-corp-hongsong-club"
-# openclaw@2026.12.16 的飞书插件仅支持 websocket / webhook；
+# OpenClaw 2026.12.x 的飞书插件仅支持 websocket / webhook；
 # webhook 还需要公网回调地址和额外密钥，因此这里固定使用 websocket。
 CONNECTION_MODE="websocket"
 
@@ -111,7 +111,7 @@ version_ge() {
     return 0
 }
 
-# Node 是否满足 openclaw@2026.12.16 的 engines.node：
+# Node 是否满足 OpenClaw 2026.12.x 的 engines.node：
 # >=24.16.0 <25 || >=26.1.0
 node_version_supported() {
     local v="${1#v}"
@@ -345,7 +345,7 @@ ensure_pkg git
 ensure_pkg openssl
 
 # ============================================================================
-# STEP 2：检查/安装 Node.js（openclaw@2026.12.16 要求 >=24.16.0 <25 或 >=26.1）
+# STEP 2：检查/安装 Node.js（OpenClaw 要求 >=24.16.0 <25 或 >=26.1）
 # ============================================================================
 step "STEP 2 | 检查 Node.js（要求 ${NODE_MIN_24}+ 的 24.x，或 ${NODE_MIN_26}+）"
 
@@ -432,6 +432,8 @@ step "STEP 4 | 安装 OpenClaw（${OPENCLAW_VERSION}）"
 
 if command -v openclaw >/dev/null 2>&1; then
     info "检测到已安装 $(openclaw --version 2>/dev/null || echo '未知版本')，将安装 ${OPENCLAW_NPM_SPEC}..."
+    info "先停止正在运行的网关服务，避免安装期间旧版本继续写入..."
+    openclaw gateway stop --force >/dev/null 2>&1 || true
 fi
 
 NPM_INSTALL_FLAGS=(--no-fund --no-audit)
@@ -614,8 +616,16 @@ fi
 # STEP 7：安装网关服务
 # ============================================================================
 step "STEP 7 | 安装 OpenClaw 网关服务"
-if openclaw gateway install; then
-    success "网关服务安装完成"
+NODE_BIN_PATH="$(command -v node)"
+if [[ -d "$HOME/.config/systemd/user" ]]; then
+    chmod go-w "$HOME/.config/systemd/user" 2>/dev/null || true
+fi
+openclaw gateway stop --force >/dev/null 2>&1 || true
+info "正在将网关服务绑定到 Node：${NODE_BIN_PATH}"
+if openclaw gateway install --force --runtime-path "$NODE_BIN_PATH" 2>/dev/null \
+    || openclaw gateway install --force 2>/dev/null \
+    || openclaw gateway install; then
+    success "网关服务安装完成（已绑定当前 Node / OpenClaw 运行时）"
 else
     warn "网关服务安装失败，可能由于 systemd 未运行（WSL2 常见）。"
     warn "你可以手动启动网关：openclaw gateway start"
@@ -646,9 +656,9 @@ if [[ "$NEED_NVM" == "true" ]]; then
     echo -e "    source ~/.bashrc   # zsh 用户请执行：source ~/.zshrc"
 fi
 echo ""
-echo -e "  ${BOLD}下一步 — 启动或重启 OpenClaw 网关：${RESET}"
+echo -e "  ${BOLD}检查或启动 OpenClaw 网关：${RESET}"
 echo -e "    openclaw gateway status"
-echo -e "    openclaw gateway start      # 或：openclaw gateway restart"
+echo -e "    openclaw gateway start      # 仅当状态未运行时执行"
 echo ""
 echo -e "  ${BOLD}管理命令：${RESET}"
 echo -e "    openclaw channels status --probe   # 查看通道状态"
