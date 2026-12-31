@@ -517,7 +517,7 @@ cat > "$CONFIG_FILE" << JSONEOF
       "$PROVIDER_ID": {
         "baseUrl": "$CUSTOM_API_BASE",
         "apiKey": "$CUSTOM_API_KEY_ESC",
-        "api": "anthropic-messages",
+        "api": "openai-completions",
         "models": $MODELS_JSON
       }
     }
