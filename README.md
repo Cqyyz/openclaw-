@@ -59,6 +59,30 @@ bash <(curl -fsSL https://raw.githubusercontent.com/Cqyyz/openclaw-/main/upgrade
 bash <(curl -fsSL https://raw.githubusercontent.com/Cqyyz/openclaw-/main/upgrade.sh) 2026.12.16
 ```
 
+> [!CAUTION]
+> **常见必看：旧版第三方飞书插件（`@larksuite/openclaw-lark`）冲突处理**
+>
+> 之前通过 `v2026.4.12` 部署的机器大多安装了第三方飞书插件 `@larksuite/openclaw-lark`，而新版 OpenClaw（`v2026.12.x`）已**内置官方飞书插件**。升级后若新旧插件并存，常见报错为插件加载冲突、校验失败或飞书通道异常，**需要 IT 人员手动处理**：
+>
+> ```bash
+> # 1. 查看当前已安装插件，确认是否存在旧版第三方飞书插件
+> openclaw plugins list
+>
+> # 2. 若存在 @larksuite/openclaw-lark（或 openclaw-lark），卸载旧插件
+> openclaw plugins uninstall @larksuite/openclaw-lark
+>
+> # 3. 如 ~/.openclaw/openclaw.json 的 plugins 配置里仍残留旧插件条目，手动删除后执行自动修复
+> openclaw doctor --fix
+>
+> # 4. 校验配置并重启网关
+> openclaw config validate && openclaw gateway restart
+>
+> # 5. 确认飞书通道恢复正常
+> openclaw channels status --probe
+> ```
+>
+> 若 `uninstall` 报错或找不到插件名，先执行 `cp ~/.openclaw/openclaw.json ~/.openclaw/openclaw.json.bak` 备份，再编辑 `~/.openclaw/openclaw.json`，移除 `plugins` 下与 `openclaw-lark` 相关的条目（**保留 `channels.feishu` 里的 `appId` / `appSecret`**），然后重新执行步骤 3～5。
+
 ## 脚本运行过程
 
 ```
