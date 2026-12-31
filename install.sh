@@ -529,10 +529,7 @@ cat > "$CONFIG_FILE" << JSONEOF
         "primary": "$PROVIDER_ID/$PRIMARY_MODEL_ESC"
       },
       "models": $ALIAS_MAP,
-      "workspace": "$WORKSPACE_ESC",
-      "compaction": {
-        "mode": "safeguard"
-      }
+      "workspace": "$WORKSPACE_ESC"
     }
   },
   "channels": {
