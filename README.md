@@ -70,7 +70,7 @@ openclaw gateway start
 
 脚本会自动生成 `~/.openclaw/openclaw.json`（权限 `600`），包含：
 
-- **模型配置**：固定默认模型 `deepseek-v4-flash`
+- **模型配置**：固定默认模型 `deepseek-v4-flash`（使用 OpenAI 兼容协议 `openai-completions`）
 - **飞书通道**：使用 OpenClaw 官方内置插件，连接方式固定为 `websocket`
 - **网关配置**：默认端口 `18789`，本地回环绑定，自动生成随机鉴权 Token
 
