@@ -4,16 +4,16 @@
 #  目标版本：openclaw@2026.12.16
 #  Node 要求：>=24.16.0 <25 或 >=26.1.0
 #  baseUrl 固定：https://api-aigw.corp.hongsong.club/v1
-#  默认主模型：deepseek-v4-flash，备用模型：glm-5.1
+#  默认模型：deepseek-v4-flash
 #  飞书：直接使用 OpenClaw 官方内置插件，不再单独安装第三方插件
 #  用户只需提供：API Key、飞书 AppID/Secret
 #
-#  运行方式：bash openclaw-deploy.sh
+#  运行方式：bash install.sh
 # =============================================================
 
 # 防止通过 sh/dash 启动时出现难以理解的语法错误
 if [ -z "${BASH_VERSION:-}" ]; then
-    printf '%s\n' '请使用 bash 运行本脚本：bash openclaw-deploy.sh' >&2
+    printf '%s\n' '请使用 bash 运行本脚本：bash install.sh' >&2
     exit 1
 fi
 
@@ -37,9 +37,8 @@ NODE_SECURE_26="26.15.1"
 CURRENT_NPM=""
 
 # 固定模型配置（无需用户输入）
-MODEL_IDS=("deepseek-v4-flash" "glm-5.1")
+MODEL_IDS=("deepseek-v4-flash")
 PRIMARY_MODEL="deepseek-v4-flash"
-FALLBACK_MODEL="glm-5.1"
 
 # 固定配置
 CUSTOM_API_BASE="https://api-aigw.corp.hongsong.club/v1"
@@ -71,17 +70,21 @@ input_box() {
     local title="$1"
     local var_name="$2"
     local is_secret="${3:-false}"
+    local input_fd="/dev/stdin"
+    if [[ -r /dev/tty ]]; then
+        input_fd="/dev/tty"
+    fi
     echo -e "\n${CYAN}┌─────────────────────────────────────────┐${RESET}"
     echo -e "${CYAN}│${RESET} ${BOLD}${title}${RESET}"
     echo -e "${CYAN}└─────────────────────────────────────────┘${RESET}"
     if [[ "$is_secret" == "true" ]]; then
-        if ! IFS= read -rsp "  ➜ 请输入（不回显）: " "$var_name"; then
+        if ! IFS= read -rsp "  ➜ 请输入（不回显）: " "$var_name" < "$input_fd"; then
             echo
             error "输入已取消"
         fi
         echo
     else
-        IFS= read -rp "  ➜ 请输入: " "$var_name" || error "输入已取消"
+        IFS= read -rp "  ➜ 请输入: " "$var_name" < "$input_fd" || error "输入已取消"
     fi
 }
 
@@ -116,21 +119,22 @@ node_version_supported() {
     if [[ "$v" == *-* ]]; then
         return 1
     fi
-    local IFS=.
-    local -a p
-    read -r -a p <<< "$v"
-    local major="${p[0]:-}"
-    local minor="${p[1]:-}"
-    if [[ ! "$major" =~ ^[0-9]+$ || ! "$minor" =~ ^[0-9]+$ ]]; then
+    local major="${v%%.*}"
+    if [[ ! "$major" =~ ^[0-9]+$ ]]; then
         return 1
     fi
     if (( 10#$major == 24 )); then
-        if (( 10#$minor >= 16 )); then return 0; else return 1; fi
+        version_ge "$v" "$NODE_MIN_24"
+        return $?
     fi
     if (( 10#$major == 26 )); then
-        if (( 10#$minor >= 1 )); then return 0; else return 1; fi
+        version_ge "$v" "$NODE_MIN_26"
+        return $?
     fi
-    if (( 10#$major > 26 )); then return 0; else return 1; fi
+    if (( 10#$major > 26 )); then
+        return 0
+    fi
+    return 1
 }
 
 # 是否达到官方强烈建议的安全版本：Node 24.24.0+ 或 Node 26.15.1+
@@ -198,12 +202,12 @@ ensure_pkg() {
 clean_npmrc_conflict() {
     local npmrc="$HOME/.npmrc"
     [[ -f "$npmrc" ]] || return 0
-    if grep -Eq '^(prefix|globalconfig)=' "$npmrc"; then
+    if grep -Eq '^[[:space:]]*(prefix|globalconfig)[[:space:]]*=' "$npmrc"; then
         local bak="${npmrc}.bak.$(date +%Y%m%d%H%M%S)"
         warn "检测到 .npmrc 中存在与 nvm 冲突的 prefix/globalconfig 配置"
         cp "$npmrc" "$bak"
         info "原 .npmrc 已备份到 $bak"
-        sed -i '/^prefix=/d; /^globalconfig=/d' "$npmrc"
+        sed -i '/^[[:space:]]*prefix[[:space:]]*=/d; /^[[:space:]]*globalconfig[[:space:]]*=/d' "$npmrc"
         if [[ ! -s "$npmrc" ]]; then
             rm -f "$npmrc"
             success "已删除空的 .npmrc 文件"
@@ -327,7 +331,7 @@ cat << 'BANNER'
               版本：2026.12.16
 BANNER
 echo -e "${RESET}"
-echo -e "${GREEN}🤖 默认模型配置：主模型 → ${PRIMARY_MODEL}，备用模型 → ${FALLBACK_MODEL}${RESET}"
+echo -e "${GREEN}🤖 默认模型配置：${PRIMARY_MODEL}${RESET}"
 echo -e "${YELLOW}⚠️  Node.js 要求：${NODE_MIN_24}+（24.x）或 ${NODE_MIN_26}+${RESET}"
 echo -e "${YELLOW}   安全建议：Node 24.24.0+ 或 Node 26.15.1+；不支持 Node 22/23/25${RESET}"
 echo ""
@@ -398,7 +402,7 @@ configure_npm_registry
 # ============================================================================
 step "STEP 3 | 收集配置参数"
 info "API Base URL（固定）：$CUSTOM_API_BASE"
-info "主模型：$PRIMARY_MODEL，备用模型：$FALLBACK_MODEL"
+info "默认模型：$PRIMARY_MODEL"
 info "飞书连接方式（固定）：$CONNECTION_MODE"
 echo ""
 
@@ -469,9 +473,8 @@ fi
 
 WORKSPACE_ESC=$(json_escape "$OPENCLAW_DIR/workspace")
 PRIMARY_MODEL_ESC=$(json_escape "$PRIMARY_MODEL")
-FALLBACK_MODEL_ESC=$(json_escape "$FALLBACK_MODEL")
 
-# 构造 models 数组（主模型 + 备用模型）
+# 构造 models 数组
 MODELS_JSON="["
 for i in "${!MODEL_IDS[@]}"; do
     M="${MODEL_IDS[$i]}"
@@ -523,8 +526,7 @@ cat > "$CONFIG_FILE" << JSONEOF
     "defaults": {
       "timeoutSeconds": 1200,
       "model": {
-        "primary": "$PROVIDER_ID/$PRIMARY_MODEL_ESC",
-        "fallbacks": ["$PROVIDER_ID/$FALLBACK_MODEL_ESC"]
+        "primary": "$PROVIDER_ID/$PRIMARY_MODEL_ESC"
       },
       "models": $ALIAS_MAP,
       "workspace": "$WORKSPACE_ESC",
@@ -636,10 +638,15 @@ EOF
 echo -e "${RESET}"
 echo ""
 echo -e "  ${BOLD}📌 本次部署要点：${RESET}"
-echo -e "     • 主模型：${PRIMARY_MODEL}，备用模型：${FALLBACK_MODEL}（已写入 fallbacks）"
+echo -e "     • 默认模型：${PRIMARY_MODEL}"
 echo -e "     • Node.js 要求：${NODE_MIN_24}+（24.x）或 ${NODE_MIN_26}+"
 echo -e "     • 飞书：使用 OpenClaw 官方内置插件（无需单独安装），连接方式：websocket"
 echo -e "     • 配置文件：${CONFIG_FILE}（权限 600）"
+if [[ "$NEED_NVM" == "true" ]]; then
+    echo ""
+    echo -e "  ${YELLOW}提示：本次通过 nvm 安装/切换了 Node.js，请先执行以下命令刷新环境或重新打开终端：${RESET}"
+    echo -e "    source ~/.bashrc   # zsh 用户请执行：source ~/.zshrc"
+fi
 echo ""
 echo -e "  ${BOLD}下一步 — 启动或重启 OpenClaw 网关：${RESET}"
 echo -e "    openclaw gateway status"
