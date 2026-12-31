@@ -15,7 +15,7 @@
 | 基础工具检查 | 自动安装 `curl` / `git` / `openssl` |
 | Node.js 检查与安装 | 确保 Node.js 满足 `>=24.16.0 <25` 或 `>=26.1.0`（不支持 Node 22/23/25），不满足或全局目录不可写时通过 nvm 安装 Node.js 24 |
 | 参数收集 | 交互式收集 API Key、飞书 App ID 和 App Secret |
-| OpenClaw 安装 | 默认安装最新稳定版 OpenClaw（`openclaw@latest`），支持通过 `OPENCLAW_VERSION` 环境变量指定版本 |
+| OpenClaw 安装 | 默认安装最新稳定版 OpenClaw（`openclaw@latest`），支持通过 `OPENCLAW_VERSION=2026.12.16 bash install.sh` 环境变量指定版本 |
 | 配置生成 | 自动生成 `~/.openclaw/openclaw.json`（默认模型 `deepseek-v4-flash`，飞书 `websocket`） |
 | 配置校验与预览 | 执行 `openclaw config validate` 并输出脱敏后的配置预览 |
 | 网关服务安装 | 安装 systemd 网关服务 |
