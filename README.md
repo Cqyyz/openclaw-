@@ -47,6 +47,18 @@ source ~/.bashrc
 openclaw gateway start
 ```
 
+## 自动检测与升级（从旧版本如 v2026.4.12 升级）
+
+如果机器上已部署旧版本 OpenClaw，可直接运行 `upgrade.sh` 自动完成：**完整备份 → 自动检测/升级 Node.js（nvm 切换并设 default）→ 停旧网关并在新 Node 下重装 OpenClaw → `openclaw doctor --fix` 迁移与校验 → 绑定新 Node 路径并重启网关**。
+
+```bash
+# 升级到 npm latest 最新稳定版
+bash <(curl -fsSL https://raw.githubusercontent.com/Cqyyz/openclaw-/main/upgrade.sh)
+
+# 升级到指定版本
+bash <(curl -fsSL https://raw.githubusercontent.com/Cqyyz/openclaw-/main/upgrade.sh) 2026.12.16
+```
+
 ## 脚本运行过程
 
 ```
